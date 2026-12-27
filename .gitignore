@@ -1,0 +1,27 @@
+# Data & database artifacts (never commit raw or generated data)
+data/
+*.parquet
+*.csv
+*.duckdb
+*.duckdb.wal
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+
+# Testing & Notebooks
+.pytest_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# Streamlit & OS
+.streamlit/secrets.toml
+.DS_Store
+Thumbs.db
