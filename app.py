@@ -433,8 +433,15 @@ def build_summary_markdown(
         f"- Current 8-Week Night Profit: {format_inr(actual_night_cm, compact=compact, decimals=2)}",
         f"- Expected 8-Week Night Profit: {format_inr(sim_total_cm, compact=compact, decimals=2)} (Change: {format_inr(delta_cm, compact=compact, show_sign=True, decimals=2)})",
         "",
-        sim_df.round(2).to_markdown(index=False),
     ]
+    sim_rounded = sim_df.round(2)
+    header = "| " + " | ".join(str(c) for c in sim_rounded.columns) + " |"
+    sep = "| " + " | ".join("---" for _ in sim_rounded.columns) + " |"
+    rows = [
+        "| " + " | ".join(str(row[c]) for c in sim_rounded.columns) + " |"
+        for _, row in sim_rounded.iterrows()
+    ]
+    lines.extend([header, sep, *rows])
     return "\n".join(lines)
 
 
