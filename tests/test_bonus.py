@@ -51,3 +51,19 @@ def test_bonus3_ask_data_intents_and_sql_guard() -> None:
     assert not ok
     ok_multi, _ = is_safe_readonly_sql("SELECT 1; DROP TABLE orders_delivered")
     assert not ok_multi
+
+
+def test_cloud_bootstrap_fallback(tmp_path) -> None:
+    from src.cloud_bootstrap import build_data_bundle
+    from src.run_duckdb import get_duckdb_connection
+
+    bundle = build_data_bundle(tmp_path / "data_bundle.zip")
+    con = get_duckdb_connection(
+        ensure_cleaned=False,
+        force_cloud=True,
+        bundle_url=bundle.as_uri(),
+        cache_root=tmp_path / "cloud_cache",
+    )
+    assert con.execute("SELECT delivered_orders FROM v_q01_delivered_orders").fetchone()[0] == 316981
+    audit = con.execute("SELECT raw_rows, total_duplicate_order_rows, raw_utc_rows FROM v_q10_q11_raw_audit").fetchone()
+    assert audit == (340249, 3702, 102224.0)

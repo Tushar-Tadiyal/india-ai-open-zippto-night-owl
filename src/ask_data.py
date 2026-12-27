@@ -13,7 +13,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from src.config import CLEANED_DATA_DIR
+from src.cloud_bootstrap import ensure_cloud_data
 from src.forecast_demand import run_night_forecast
 
 
@@ -45,7 +45,8 @@ def _extract_city(q_lower: str) -> str | None:
 
 
 def _load_json_safe(filename: str) -> dict:
-    path = CLEANED_DATA_DIR / filename
+    _, cleaned_dir = ensure_cloud_data()
+    path = cleaned_dir / filename
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     return {}

@@ -1,9 +1,11 @@
 # Data & database artifacts (never commit raw or generated data)
 data/
+.cloud_cache/
 *.parquet
 *.csv
 *.duckdb
 *.duckdb.wal
+*.zip
 
 # Python
 __pycache__/

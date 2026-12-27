@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import duckdb
@@ -12,7 +13,8 @@ import pandas as pd
 from scipy import stats
 
 from src.clean_orders import run_cleaning_pipeline
-from src.config import CLEANED_DATA_DIR, REPO_ROOT, SQL_DIR
+from src.cloud_bootstrap import ensure_cloud_data, is_local_raw_available
+from src.config import CLEANED_DATA_DIR, RAW_DATA_DIR, REPO_ROOT, SQL_DIR
 
 
 SQL_FILES = [
@@ -25,17 +27,51 @@ SQL_FILES = [
 ]
 
 
-def get_duckdb_connection(ensure_cleaned: bool = True) -> duckdb.DuckDBPyConnection:
-    """Create an in-memory DuckDB connection initialized with sql/01..05."""
-    if ensure_cleaned and not (CLEANED_DATA_DIR / "orders_delivered.parquet").exists():
-        run_cleaning_pipeline()
+def get_duckdb_connection(
+    ensure_cleaned: bool = True,
+    force_cloud: bool = False,
+    bundle_url: str | None = None,
+    cache_root: Path | None = None,
+) -> duckdb.DuckDBPyConnection:
+    """Create an in-memory DuckDB connection initialized with sql/01..06."""
+    local_mode = (not force_cloud) and is_local_raw_available()
+    if local_mode:
+        if ensure_cleaned and not (CLEANED_DATA_DIR / "orders_delivered.parquet").exists():
+            run_cleaning_pipeline()
+        raw_dir, cleaned_dir = RAW_DATA_DIR, CLEANED_DATA_DIR
+    else:
+        raw_dir, cleaned_dir = ensure_cloud_data(
+            bundle_url=bundle_url, cache_root=cache_root, force_cloud=force_cloud
+        )
 
     prev_cwd = Path.cwd()
     os.chdir(REPO_ROOT)
     try:
         con = duckdb.connect(database=":memory:")
+        raw_prefix = f"'{raw_dir.as_posix()}/"
+        clean_prefix = f"'{cleaned_dir.as_posix()}/"
+        recon_path = (cleaned_dir / "reconciliation.json").as_posix()
+        cloud_audit_view = f"""CREATE OR REPLACE VIEW v_q10_q11_raw_audit AS
+SELECT
+    CAST(raw_rows AS BIGINT) AS raw_rows,
+    CAST(raw_rows - raw_order_id_duplicates_total AS BIGINT) AS unique_raw_order_ids,
+    CAST(raw_order_id_duplicates_total AS BIGINT) AS total_duplicate_order_rows,
+    CAST(test_rows_raw AS DOUBLE) AS test_rows_raw,
+    CAST(non_test_duplicate_rows_removed AS DOUBLE) AS non_test_duplicate_rows,
+    CAST(raw_utc_rows_legacy_pos AS DOUBLE) AS raw_utc_rows
+FROM read_json_auto('{recon_path}');"""
+
         for sql_file in SQL_FILES:
             sql_text = (SQL_DIR / sql_file).read_text(encoding="utf-8")
+            if not local_mode:
+                sql_text = sql_text.replace("'../", raw_prefix).replace("'data/cleaned/", clean_prefix)
+                sql_text = sql_text.replace("orders_cleaned.parquet", "orders_delivered.parquet")
+                sql_text = re.sub(
+                    r"CREATE OR REPLACE VIEW v_q10_q11_raw_audit AS.*?FROM raw_orders;",
+                    cloud_audit_view,
+                    sql_text,
+                    flags=re.DOTALL,
+                )
             con.execute(sql_text)
         return con
     finally:

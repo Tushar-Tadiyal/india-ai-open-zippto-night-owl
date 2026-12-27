@@ -22,7 +22,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.ask_data import answer_question
-from src.config import CLEANED_DATA_DIR, REPO_ROOT
+from src.cloud_bootstrap import ensure_cloud_data
+from src.config import REPO_ROOT
 from src.forecast_demand import run_night_forecast
 from src.run_duckdb import get_duckdb_connection
 
@@ -728,15 +729,20 @@ def query_store_drilldown(city: str, store_id: str, weeks: list[str]) -> dict:
     return {"weekly_store": weekly_store, "hb_store": hb_store}
 
 
+def _cleaned_dir() -> Path:
+    _, cleaned_dir = ensure_cloud_data()
+    return cleaned_dir
+
+
 def load_ab_stats() -> dict:
-    stats_path = CLEANED_DATA_DIR / "ab_stats.json"
+    stats_path = _cleaned_dir() / "ab_stats.json"
     if stats_path.exists():
         return json.loads(stats_path.read_text(encoding="utf-8"))
     return {}
 
 
 def load_bonus_stats() -> dict:
-    stats_path = CLEANED_DATA_DIR / "bonus_stats.json"
+    stats_path = _cleaned_dir() / "bonus_stats.json"
     if stats_path.exists():
         return json.loads(stats_path.read_text(encoding="utf-8"))
     return {}
@@ -744,7 +750,7 @@ def load_bonus_stats() -> dict:
 
 @st.cache_data
 def load_night_forecast() -> dict:
-    fc_path = CLEANED_DATA_DIR / "night_forecast.json"
+    fc_path = _cleaned_dir() / "night_forecast.json"
     if fc_path.exists():
         return json.loads(fc_path.read_text(encoding="utf-8"))
     return run_night_forecast()
